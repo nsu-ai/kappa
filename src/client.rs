@@ -1113,6 +1113,76 @@ impl KappaApkClient {
         ApiClient::is_authenticated(self)
     }
 
+    /// Preview a manual Label Studio label sync (Kappa ≥ 3.0.0).
+    ///
+    /// An empty remote job reports zero annotations and does not clear local labels.
+    #[pyo3(signature = (dataset_id, entity_id, job_id=None, draft_info=None, view_modified_on=None))]
+    pub fn preview_label_sync(
+        &self,
+        dataset_id: i32,
+        entity_id: String,
+        job_id: Option<i32>,
+        draft_info: Option<String>,
+        view_modified_on: Option<String>,
+    ) -> PyResult<PyObject> {
+        crate::label_sync::preview_label_sync(
+            self,
+            dataset_id,
+            &entity_id,
+            job_id,
+            draft_info.as_deref(),
+            view_modified_on.as_deref(),
+        )
+    }
+
+    /// Apply a manual Label Studio sync. `direction` is ``"get"`` or ``"send"``.
+    #[pyo3(signature = (dataset_id, entity_id, direction, job_id, local_revision, remote_revision, resolve_conflict=false))]
+    #[allow(clippy::too_many_arguments)]
+    pub fn apply_label_sync(
+        &self,
+        dataset_id: i32,
+        entity_id: String,
+        direction: String,
+        job_id: i32,
+        local_revision: String,
+        remote_revision: String,
+        resolve_conflict: Option<bool>,
+    ) -> PyResult<PyObject> {
+        crate::label_sync::apply_label_sync(
+            self,
+            dataset_id,
+            &entity_id,
+            &direction,
+            job_id,
+            &local_revision,
+            &remote_revision,
+            resolve_conflict.unwrap_or(false),
+        )
+    }
+
+    /// Recent manual label-sync history for one entity.
+    pub fn label_sync_history(&self, dataset_id: i32, entity_id: String) -> PyResult<PyObject> {
+        crate::label_sync::label_sync_history(self, dataset_id, &entity_id)
+    }
+
+    /// Push entity labels to Label Studio. `mode` is ``"annotation"`` or ``"prediction"``.
+    #[pyo3(signature = (dataset_id, entity_id, mode=None, job_id=None))]
+    pub fn push_entity_labels(
+        &self,
+        dataset_id: i32,
+        entity_id: String,
+        mode: Option<String>,
+        job_id: Option<i32>,
+    ) -> PyResult<PyObject> {
+        crate::label_sync::push_entity_labels(
+            self,
+            dataset_id,
+            &entity_id,
+            mode.as_deref().unwrap_or("annotation"),
+            job_id,
+        )
+    }
+
     /// Get the authenticated user's profile (`GET /user-micro-services/v2/users/me`).
     pub fn get_user_profile(&self) -> PyResult<User> {
         Users::get_user_profile(self)

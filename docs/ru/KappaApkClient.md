@@ -243,6 +243,14 @@ paths = client.download_model_inference_artifacts_package(
 
 ---
 
+## Синхронизация меток (Kappa ≥ 3.0.0)
+
+`preview_label_sync` / `apply_label_sync` (`direction` `"get"` или `"send"`) / `label_sync_history` / `push_entity_labels` работают с сущностями датасета.
+
+Лимит устройств по умолчанию — **5** (`MAX_ACTIVE_DEVICES`). User-Agent этого SDK — одно устройство: повторный вход заменяет токен и не занимает второй слот. `close()` освобождает слот. Колонка схемы `type: "array"` в CSV — один JSON-массив в поле, например `"[1, 2, 3]"`.
+
+---
+
 ## Пример
 
 ```python

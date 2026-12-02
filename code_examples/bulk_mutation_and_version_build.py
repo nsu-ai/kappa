@@ -194,11 +194,12 @@ def main() -> int:
     print("compat:", compatibility_info())
 
     client = KappaApkClient(_env("KAPPA_URL"), _env("KAPPA_USER"), _env("KAPPA_PASSWORD"))
-    client.connect()
     try:
+        client.connect()
         return _run(client, args, args.dataset_id)
     finally:
-        client.close()
+        if client.is_authenticated():
+            client.close()
 
 
 if __name__ == "__main__":

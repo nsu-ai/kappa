@@ -1,6 +1,10 @@
 #!/usr/bin/env python3
 """Bulk entity upload + job progress example (Kappa-framework ≥ 2.11.0).
 
+On Kappa ≥ 3.0.0 a custom-schema column may be ``type: "array"`` with
+``items.type`` of ``str``, ``int``, ``float``, or ``bool``. A CSV cell holds
+one JSON array, quoted as a single field, for example ``"[1, 2, 3]"``.
+
 Requires: ``pip install kf-sdk`` (or local maturin) and a dataset you can write to.
 
 Usage::

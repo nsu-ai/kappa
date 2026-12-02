@@ -106,7 +106,7 @@ pub fn http_error_to_pyerr(status: reqwest::StatusCode, text: String) -> PyErr {
     }
     if has_error_code(&blob, "TOO_MANY_ACTIVE_DEVICES") {
         return PyErr::new::<PyPermissionError, _>(
-            "HTTP 403 TOO_MANY_ACTIVE_DEVICES: this account already has the maximum number of active devices. Close another session, then create a new KappaApkClient.",
+            "HTTP 403 TOO_MANY_ACTIVE_DEVICES: this account already has the maximum number of active devices (5 by default on Kappa ≥ 3.0.0, MAX_ACTIVE_DEVICES). Close another session, then create a new KappaApkClient.",
         );
     }
     if has_error_code(&blob, "AUTHENTICATED_SESSION_REQUIRED") {

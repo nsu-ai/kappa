@@ -74,9 +74,13 @@ python code_examples/http_client_authentication_example.py \
 
 `make_request` needs `client.get_token()`. Do not call `connect()` again inside
 `with KappaApkClient(...)`: the context manager already signed in and cleared
-the password. Close the client when you are done — an account allows three
-active devices. `publish_type` is 0–3 (open visibility is 2 and 3). Entity
-filter pages are 1-based. Wait until a version build is ready before publish.
+the password. Each example keeps **one** session. This SDK's User-Agent is one
+device, so a second login replaces that token instead of using another of the
+five slots (Kappa ≥ 3.0.0). `close()`, or leaving the `with` block, releases
+the slot even when a later call fails. `publish_type` is 0–3 (open visibility
+is 2 and 3). Entity filter pages are 1-based. Wait until a version build is
+ready before publish. Tabular array columns travel as one JSON-array CSV
+field, for example `"[1, 2, 3]"`.
 
 ### `bulk_upload.py`
 

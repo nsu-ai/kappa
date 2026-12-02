@@ -244,6 +244,18 @@ Sessions retry each part against a freshly presigned URL and checkpoint their ET
 
 ---
 
+## Label sync (Kappa ≥ 3.0.0)
+
+| Method | HTTP |
+|---|---|
+| `preview_label_sync` / `apply_label_sync` / `label_sync_history` / `push_entity_labels` | `…/datasets/datasetEntities/{id}/{entity}/labels/…` |
+
+These stay on dataset entities. `apply_label_sync` takes `direction` `"get"` or `"send"`. An empty remote job does not clear local labels.
+
+The active-device cap defaults to **5** (`MAX_ACTIVE_DEVICES`). This SDK's User-Agent is one device: signing in again replaces that token and does not take a second slot. `close()` releases the slot. Tabular array columns use a JSON array in one CSV field (`"[1, 2, 3]"`).
+
+---
+
 ## Example
 
 ```python

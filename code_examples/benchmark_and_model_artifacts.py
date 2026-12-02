@@ -189,8 +189,8 @@ def main() -> int:
     print("SDK", version(), "| min backend", min_backend_version())
 
     client = KappaApkClient(_env("KAPPA_URL"), _env("KAPPA_USER"), _env("KAPPA_PASSWORD"))
-    client.connect()
     try:
+        client.connect()
         if args.benchmark_id and args.run:
             run_benchmark(client, args.benchmark_id, args.model_path)
         if args.benchmark_id and args.report:
@@ -208,7 +208,8 @@ def main() -> int:
                 client, args.model_id, args.inference_id, args.download_artifacts,
             )
     finally:
-        client.close()
+        if client.is_authenticated():
+            client.close()
     return 0
 
 

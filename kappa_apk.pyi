@@ -1081,6 +1081,44 @@ class KappaApkClient:
         """
         ...
 
+    def preview_label_sync(
+        self,
+        dataset_id: int,
+        entity_id: str,
+        job_id: Optional[int] = None,
+        draft_info: Optional[str] = None,
+        view_modified_on: Optional[str] = None,
+    ) -> dict[str, Any]:
+        """Preview a manual Label Studio sync. An empty remote job does not clear local labels."""
+        ...
+
+    def apply_label_sync(
+        self,
+        dataset_id: int,
+        entity_id: str,
+        direction: str,
+        job_id: int,
+        local_revision: str,
+        remote_revision: str,
+        resolve_conflict: bool = False,
+    ) -> dict[str, Any]:
+        """Apply a manual sync. ``direction`` is ``"get"`` or ``"send"``."""
+        ...
+
+    def label_sync_history(self, dataset_id: int, entity_id: str) -> dict[str, Any]:
+        """Recent manual label-sync history for one entity."""
+        ...
+
+    def push_entity_labels(
+        self,
+        dataset_id: int,
+        entity_id: str,
+        mode: Optional[str] = None,
+        job_id: Optional[int] = None,
+    ) -> dict[str, Any]:
+        """Push labels to Label Studio. ``mode`` is ``"annotation"`` (default) or ``"prediction"``."""
+        ...
+
     def get_dataset_fields(self, dataset_id: int) -> dict[str, Any]:
         """Return the field/schema definition for a dataset.
 
