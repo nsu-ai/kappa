@@ -3,7 +3,9 @@ name: CI
 on:
   push:
     branches: [main, master, dev, "v*"]
+    tags: ["v*"]
   pull_request:
+  workflow_dispatch:
 
 env:
   CARGO_TERM_COLOR: always
@@ -27,43 +29,39 @@ jobs:
       - name: Clippy
         run: cargo clippy -- -D warnings
 
-  maturin:
-    name: Wheel (Python ${{ matrix.python-version }})
-    # ubuntu-latest is 26.04, and setup-python ships no CPython 3.9 for that
-    # image. 3.9 stays on 24.04, where 3.9.25 is still published.
-    runs-on: ${{ matrix.os }}
+  wheels:
+    name: Wheels (${{ matrix.platform }})
+    runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest]
-        python-version: ["3.9", "3.10", "3.11", "3.12", "3.13", "3.14"]
-        exclude:
-          - os: ubuntu-latest
-            python-version: "3.9"
         include:
-          - os: ubuntu-24.04
-            python-version: "3.9"
+          - runner: ubuntu-24.04
+            platform: linux-x86_64
+          - runner: windows-2022
+            platform: windows-amd64
+          - runner: macos-15-intel
+            platform: macos-x86_64
+          - runner: macos-15
+            platform: macos-arm64
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-python@v5
+      - name: Set up Rust on the host
+        if: runner.os != 'Linux'
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Build and smoke-test wheels
+        uses: pypa/cibuildwheel@v3.4.0
         with:
-          python-version: ${{ matrix.python-version }}
-
-      - uses: dtolnay/rust-toolchain@stable
-
-      - uses: PyO3/maturin-action@v1
-        with:
-          command: build
-          args: --release --interpreter python${{ matrix.python-version }} -o dist
-
-      - name: Smoke import
-        run: |
-          pip install dist/kf_sdk-*.whl
-          python -c "import kappa_apk; print(kappa_apk.version())"
+          output-dir: wheelhouse
+        env:
+          CIBW_ARCHS: native
+          CIBW_BEFORE_ALL_LINUX: curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal
+          CIBW_ENVIRONMENT_LINUX: 'PATH="$HOME/.cargo/bin:$PATH" CARGO_NET_GIT_FETCH_WITH_CLI=true'
 
       - uses: actions/upload-artifact@v4
         with:
-          name: wheel-py${{ matrix.python-version }}-linux
-          path: dist/*.whl
+          name: wheels-${{ matrix.platform }}
+          path: wheelhouse/*.whl
           if-no-files-found: error

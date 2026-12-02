@@ -54,7 +54,7 @@ twine upload dist/*
 | Goal | Command |
 |---|---|
 | **Local (native arch)** | `cibuildwheel --output-dir dist` |
-| **x86_64 + aarch64** (release) | See [GitHub Actions publish](#github-actions) or enable QEMU locally (below) |
+| **x86_64 + aarch64** | Enable QEMU locally (below) |
 
 **Why `exec format error`?** On x86_64, building `manylinux2014_aarch64` requires ARM emulation. Without QEMU, Docker cannot run the aarch64 entrypoint.
 
@@ -77,7 +77,9 @@ CIBW_ARCHS_LINUX="x86_64 aarch64" cibuildwheel --output-dir dist
 
 | Workflow | Trigger | Action |
 |---|---|---|
-| [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) | push / PR | `cargo test`, clippy, maturin wheels (py3.9–3.14), sdist |
+| [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) | Branch pushes, `v*` tags, pull requests, manual runs | Rust tests, Clippy, and CPython 3.9–3.14 wheel builds and import tests |
+
+Open **Actions → CI → Run workflow** to start a build. On the run page, download the **Artifacts** for Linux x86_64, Windows AMD64, macOS Intel, and macOS Apple Silicon. Each archive contains that platform's wheels.
 
 **PyPI:** `./build_wheel.sh --upload` (or `twine upload dist/*`). Create a GitHub Release tag (e.g. `v3.0.7`) to mark the cut.
 

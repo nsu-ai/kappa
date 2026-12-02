@@ -54,7 +54,7 @@ twine upload dist/*
 | Цель | Команда |
 |---|---|
 | **Локально (нативная арх.)** | `cibuildwheel --output-dir dist` |
-| **x86_64 + aarch64** (релиз) | См. [GitHub Actions](#github-actions) или QEMU локально (ниже) |
+| **x86_64 + aarch64** | Локальная сборка через QEMU (см. ниже) |
 
 **Почему `exec format error`?** На x86_64 сборка `manylinux2014_aarch64` требует эмуляции ARM. Без QEMU Docker не может запустить aarch64-образ.
 
@@ -77,7 +77,9 @@ CIBW_ARCHS_LINUX="x86_64 aarch64" cibuildwheel --output-dir dist
 
 | Workflow | Триггер | Действие |
 |---|---|---|
-| [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml) | push / PR | `cargo test`, clippy, maturin wheels (py3.9–3.14), sdist |
+| [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml) | Push в ветку, тег `v*`, pull request, ручной запуск | Тесты Rust, Clippy, сборка wheels и проверка импорта на CPython 3.9–3.14 |
+
+Для ручного запуска откройте **Actions → CI → Run workflow**. На странице запуска скачайте **Artifacts** для Linux x86_64, Windows AMD64, macOS Intel и macOS Apple Silicon. Каждый архив содержит wheels для одной платформы.
 
 **PyPI:** `./build_wheel.sh --upload` (или `twine upload dist/*`). Поставьте тег GitHub Release (например, `v3.0.7`).
 
