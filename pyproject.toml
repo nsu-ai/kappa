@@ -41,7 +41,7 @@ include = [{ path = "kappa_apk.pyi", format = "wheel" }]
 # Used by `cibuildwheel` in CI for manylinux / macOS / Windows wheels.
 [tool.cibuildwheel]
 build = "cp39-* cp310-* cp311-* cp312-* cp313-* cp314-*"
-skip = "pp* *musllinux*"
+skip = "*musllinux*"
 build-frontend = "build"
 test-command = "python -c \"import kappa_apk; print('ok', kappa_apk.version())\""
 
@@ -54,6 +54,10 @@ manylinux-aarch64-image = "manylinux2014"
 
 [tool.cibuildwheel.macos]
 archs = ["x86_64", "arm64"]
+
+[tool.cibuildwheel.macos.environment]
+# Older Intel CPython builds default to 10.9, below Rust's minimum.
+MACOSX_DEPLOYMENT_TARGET = "10.12"
 
 [tool.cibuildwheel.windows]
 archs = ["AMD64"]
