@@ -4,7 +4,8 @@
 //! Shared HTTP policy for Kappa-framework 2.15.
 //!
 //! Retired v1 mounts are rejected before a socket is opened. Multipart upload
-//! names are reduced to one path segment. Error bodies for lockout, the device
+//! names are reduced to one path segment, and the part media type is taken from
+//! that filename. Error bodies for lockout, the device
 //! cap, and anonymous sessions are mapped to their own text so they are not
 //! reported as a missing dataset permission.
 
@@ -69,6 +70,18 @@ pub fn safe_upload_filename(name: &str) -> String {
     } else {
         cleaned.to_string()
     }
+}
+
+/// Media type for an upload part, taken from the filename extension.
+///
+/// The dataset service stores the multipart `Content-Type` as `file_type` and
+/// does not guess. Browsers set that header from the extension; this uses the
+/// same shared MIME database. An unknown extension stays
+/// `application/octet-stream` (RFC 2046). File bytes are not sniffed.
+pub fn upload_content_type(file_name: &str) -> &'static str {
+    mime_guess::from_path(file_name)
+        .first_raw()
+        .unwrap_or("application/octet-stream")
 }
 
 /// Login responses that must wipe the in-memory password so `connect()` cannot retry.
@@ -330,6 +343,27 @@ mod tests {
         assert_eq!(safe_upload_filename("dir/"), "dir");
         assert_eq!(safe_upload_filename("foo/.."), "upload.bin");
         assert_eq!(safe_upload_filename("notes.tar.gz"), "notes.tar.gz");
+    }
+
+    #[test]
+    fn upload_content_type_follows_the_filename() {
+        assert_eq!(upload_content_type("kappa_order_21.pdf"), "application/pdf");
+        assert_eq!(upload_content_type("photo.PNG"), "image/png");
+        assert_eq!(upload_content_type("scan.jpg"), "image/jpeg");
+        assert_eq!(upload_content_type("table.csv"), "text/csv");
+        assert_eq!(upload_content_type("notes.json"), "application/json");
+        assert_eq!(upload_content_type("pack.zip"), "application/zip");
+        assert_eq!(upload_content_type("clip.mp4"), "video/mp4");
+        assert_eq!(upload_content_type("sound.wav"), "audio/wav");
+        assert_eq!(
+            upload_content_type("weights.safetensors"),
+            "application/octet-stream"
+        );
+        assert_eq!(upload_content_type("noext"), "application/octet-stream");
+        assert_eq!(
+            upload_content_type(&safe_upload_filename("../../report.pdf")),
+            "application/pdf"
+        );
     }
 
     #[test]

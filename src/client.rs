@@ -187,9 +187,11 @@ impl ApiClient for KappaApkClient {
             // file-less (tabular) creates the same way as the React FormData path.
             let mut form = multipart::Form::new().text(jfield.clone(), json_value);
             for (bytes, fname) in file_parts {
+                let fname = crate::api_policy::safe_upload_filename(&fname);
+                let mime = crate::api_policy::upload_content_type(&fname);
                 let part = multipart::Part::bytes(bytes)
-                    .file_name(crate::api_policy::safe_upload_filename(&fname))
-                    .mime_str("application/octet-stream")
+                    .file_name(fname)
+                    .mime_str(mime)
                     .map_err(|e| {
                         PyErr::new::<pyo3::exceptions::PyValueError, _>(e.to_string())
                     })?;
@@ -251,9 +253,11 @@ impl ApiClient for KappaApkClient {
         self.runtime.block_on(async move {
             let mut form = multipart::Form::new();
             for (bytes, fname) in file_parts {
+                let fname = crate::api_policy::safe_upload_filename(&fname);
+                let mime = crate::api_policy::upload_content_type(&fname);
                 let part = multipart::Part::bytes(bytes)
-                    .file_name(crate::api_policy::safe_upload_filename(&fname))
-                    .mime_str("application/octet-stream")
+                    .file_name(fname)
+                    .mime_str(mime)
                     .map_err(|e| {
                         PyErr::new::<pyo3::exceptions::PyValueError, _>(e.to_string())
                     })?;
@@ -367,9 +371,10 @@ impl ApiClient for KappaApkClient {
                     });
 
                     let body = reqwest::Body::wrap_stream(stream);
+                    let mime = crate::api_policy::upload_content_type(&file_name);
                     let file_part = multipart::Part::stream(body)
                         .file_name(file_name)
-                        .mime_str("application/octet-stream")
+                        .mime_str(mime)
                         .map_err(|e| {
                             PyErr::new::<pyo3::exceptions::PyValueError, _>(e.to_string())
                         })?;
@@ -488,9 +493,10 @@ impl ApiClient for KappaApkClient {
         let file_name = crate::api_policy::safe_upload_filename(&file_name);
 
         self.runtime.block_on(async move {
+            let mime = crate::api_policy::upload_content_type(&file_name);
             let part = multipart::Part::bytes(file_bytes)
                 .file_name(file_name)
-                .mime_str("application/octet-stream")
+                .mime_str(mime)
                 .map_err(|e| PyErr::new::<pyo3::exceptions::PyValueError, _>(e.to_string()))?;
             let form = multipart::Form::new().part(field, part);
 

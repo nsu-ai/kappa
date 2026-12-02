@@ -29,11 +29,20 @@ jobs:
 
   maturin:
     name: Wheel (Python ${{ matrix.python-version }})
-    runs-on: ubuntu-latest
+    # ubuntu-latest is 26.04, and setup-python ships no CPython 3.9 for that
+    # image. 3.9 stays on 24.04, where 3.9.25 is still published.
+    runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
+        os: [ubuntu-latest]
         python-version: ["3.9", "3.10", "3.11", "3.12", "3.13", "3.14"]
+        exclude:
+          - os: ubuntu-latest
+            python-version: "3.9"
+        include:
+          - os: ubuntu-24.04
+            python-version: "3.9"
     steps:
       - uses: actions/checkout@v4
 

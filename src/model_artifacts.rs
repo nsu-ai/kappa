@@ -617,7 +617,7 @@ impl ModelArtifactsApi {
                 inference_id,
                 file_name,
                 total_bytes,
-                None,
+                Some(crate::api_policy::upload_content_type(&file_name).to_string()),
                 file_category,
                 checksum.clone(),
             ) {
