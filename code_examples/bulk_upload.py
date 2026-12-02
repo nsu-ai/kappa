@@ -1,6 +1,10 @@
 #!/usr/bin/env python3
 """Bulk entity upload + job progress example (Kappa-framework ≥ 2.11.0).
 
+On Kappa ≥ 3.0.0 a custom-schema column may be ``type: "array"`` with
+``items.type`` of ``str``, ``int``, ``float``, or ``bool``. A CSV cell holds
+one JSON array, quoted as a single field, for example ``"[1, 2, 3]"``.
+
 Requires: ``pip install kf-sdk`` (or local maturin) and a dataset you can write to.
 
 Usage::
@@ -52,7 +56,12 @@ def main() -> int:
     parser.add_argument("--labeling-algo", default="default")
     parser.add_argument("--source", default="apk-example")
     parser.add_argument("--bulk-split", default="train")
-    parser.add_argument("--strict", action="store_true", default=True)
+    parser.add_argument(
+        "--strict",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="Validate the archive/CSV client-side before submit (default: true)",
+    )
     parser.add_argument("--check-permission", action="store_true")
     args = parser.parse_args()
 

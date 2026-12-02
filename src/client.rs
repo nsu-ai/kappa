@@ -187,9 +187,11 @@ impl ApiClient for KappaApkClient {
             // file-less (tabular) creates the same way as the React FormData path.
             let mut form = multipart::Form::new().text(jfield.clone(), json_value);
             for (bytes, fname) in file_parts {
+                let fname = crate::api_policy::safe_upload_filename(&fname);
+                let mime = crate::api_policy::upload_content_type(&fname);
                 let part = multipart::Part::bytes(bytes)
-                    .file_name(crate::api_policy::safe_upload_filename(&fname))
-                    .mime_str("application/octet-stream")
+                    .file_name(fname)
+                    .mime_str(mime)
                     .map_err(|e| {
                         PyErr::new::<pyo3::exceptions::PyValueError, _>(e.to_string())
                     })?;
@@ -251,9 +253,11 @@ impl ApiClient for KappaApkClient {
         self.runtime.block_on(async move {
             let mut form = multipart::Form::new();
             for (bytes, fname) in file_parts {
+                let fname = crate::api_policy::safe_upload_filename(&fname);
+                let mime = crate::api_policy::upload_content_type(&fname);
                 let part = multipart::Part::bytes(bytes)
-                    .file_name(crate::api_policy::safe_upload_filename(&fname))
-                    .mime_str("application/octet-stream")
+                    .file_name(fname)
+                    .mime_str(mime)
                     .map_err(|e| {
                         PyErr::new::<pyo3::exceptions::PyValueError, _>(e.to_string())
                     })?;
@@ -367,9 +371,10 @@ impl ApiClient for KappaApkClient {
                     });
 
                     let body = reqwest::Body::wrap_stream(stream);
+                    let mime = crate::api_policy::upload_content_type(&file_name);
                     let file_part = multipart::Part::stream(body)
                         .file_name(file_name)
-                        .mime_str("application/octet-stream")
+                        .mime_str(mime)
                         .map_err(|e| {
                             PyErr::new::<pyo3::exceptions::PyValueError, _>(e.to_string())
                         })?;
@@ -488,9 +493,10 @@ impl ApiClient for KappaApkClient {
         let file_name = crate::api_policy::safe_upload_filename(&file_name);
 
         self.runtime.block_on(async move {
+            let mime = crate::api_policy::upload_content_type(&file_name);
             let part = multipart::Part::bytes(file_bytes)
                 .file_name(file_name)
-                .mime_str("application/octet-stream")
+                .mime_str(mime)
                 .map_err(|e| PyErr::new::<pyo3::exceptions::PyValueError, _>(e.to_string()))?;
             let form = multipart::Form::new().part(field, part);
 
@@ -538,6 +544,37 @@ impl ApiClient for KappaApkClient {
 /// Map HTTP error bodies to Python exceptions. See `api_policy` for the 2.15 codes.
 fn http_error_to_pyerr(status: reqwest::StatusCode, text: String) -> PyErr {
     crate::api_policy::http_error_to_pyerr(status, text)
+}
+
+/// User-Agent that identifies this SDK to the gateway, the way a browser does.
+///
+/// The user-service ignores `ipAddress` / `deviceInfo` in the login body (2.15+)
+/// and derives the per-session device string from request headers: `sec-ch-ua` /
+/// `sec-ch-ua-platform` hints, else the `User-Agent`. Without a User-Agent every
+/// Apk session stores empty device info, which also breaks the active-device
+/// count — the cap is keyed on `(ip_address, browser_info)` per
+/// `_enforce_device_cap`. The OS token is spelled so the server's parser maps it
+/// back ("Windows NT", "Mac OS X", "Linux").
+fn sdk_user_agent() -> String {
+    let os = match std::env::consts::OS {
+        "macos" => "Mac OS X".to_string(),
+        "windows" => "Windows NT".to_string(),
+        other => {
+            // Capitalize ("linux" -> "Linux") so the stored device string reads well;
+            // the server's parser lowercases before matching either way.
+            let mut chars = other.chars();
+            match chars.next() {
+                Some(first) => first.to_uppercase().collect::<String>() + chars.as_str(),
+                None => String::new(),
+            }
+        }
+    };
+    format!(
+        "kf-sdk/{} (kappa_apk; {} {})",
+        env!("CARGO_PKG_VERSION"),
+        os,
+        std::env::consts::ARCH
+    )
 }
 
 // ---------------------------------------------------------------------------
@@ -826,6 +863,7 @@ impl KappaApkClient {
         // reqwest 0.11 strips Authorization when a redirect changes host, so a presigned
         // object-storage URL does not receive the bearer. Do not install a policy that copies it.
         let client = Client::builder()
+            .user_agent(sdk_user_agent())
             .connect_timeout(std::time::Duration::from_secs(30))
             .build()
             .map_err(|e| {
@@ -853,7 +891,9 @@ impl KappaApkClient {
     /// Authenticate with the server and return user info with token.
     ///
     /// The JSON body is only `loginId` and `passwd`. The server takes the client IP
-    /// from the connection. **429** `LOGIN_TEMPORARILY_BLOCKED` and **403**
+    /// from the connection and the session's device info from the request's
+    /// `User-Agent` (`kf-sdk/<version> (kappa_apk; <os> <arch>)`, set on every
+    /// request this client sends). **429** `LOGIN_TEMPORARILY_BLOCKED` and **403**
     /// `TOO_MANY_ACTIVE_DEVICES` clear the in-memory password so this object cannot
     /// retry the lockout. A successful login clears it as well.
     ///
@@ -1077,6 +1117,76 @@ impl KappaApkClient {
     /// Return `True` if the client has a valid session token.
     pub fn is_authenticated(&self) -> bool {
         ApiClient::is_authenticated(self)
+    }
+
+    /// Preview a manual Label Studio label sync (Kappa ≥ 3.0.0).
+    ///
+    /// An empty remote job reports zero annotations and does not clear local labels.
+    #[pyo3(signature = (dataset_id, entity_id, job_id=None, draft_info=None, view_modified_on=None))]
+    pub fn preview_label_sync(
+        &self,
+        dataset_id: i32,
+        entity_id: String,
+        job_id: Option<i32>,
+        draft_info: Option<String>,
+        view_modified_on: Option<String>,
+    ) -> PyResult<PyObject> {
+        crate::label_sync::preview_label_sync(
+            self,
+            dataset_id,
+            &entity_id,
+            job_id,
+            draft_info.as_deref(),
+            view_modified_on.as_deref(),
+        )
+    }
+
+    /// Apply a manual Label Studio sync. `direction` is ``"get"`` or ``"send"``.
+    #[pyo3(signature = (dataset_id, entity_id, direction, job_id, local_revision, remote_revision, resolve_conflict=false))]
+    #[allow(clippy::too_many_arguments)]
+    pub fn apply_label_sync(
+        &self,
+        dataset_id: i32,
+        entity_id: String,
+        direction: String,
+        job_id: i32,
+        local_revision: String,
+        remote_revision: String,
+        resolve_conflict: Option<bool>,
+    ) -> PyResult<PyObject> {
+        crate::label_sync::apply_label_sync(
+            self,
+            dataset_id,
+            &entity_id,
+            &direction,
+            job_id,
+            &local_revision,
+            &remote_revision,
+            resolve_conflict.unwrap_or(false),
+        )
+    }
+
+    /// Recent manual label-sync history for one entity.
+    pub fn label_sync_history(&self, dataset_id: i32, entity_id: String) -> PyResult<PyObject> {
+        crate::label_sync::label_sync_history(self, dataset_id, &entity_id)
+    }
+
+    /// Push entity labels to Label Studio. `mode` is ``"annotation"`` or ``"prediction"``.
+    #[pyo3(signature = (dataset_id, entity_id, mode=None, job_id=None))]
+    pub fn push_entity_labels(
+        &self,
+        dataset_id: i32,
+        entity_id: String,
+        mode: Option<String>,
+        job_id: Option<i32>,
+    ) -> PyResult<PyObject> {
+        crate::label_sync::push_entity_labels(
+            self,
+            dataset_id,
+            &entity_id,
+            mode.as_deref().unwrap_or("annotation"),
+            job_id,
+        )
     }
 
     /// Get the authenticated user's profile (`GET /user-micro-services/v2/users/me`).

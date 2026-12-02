@@ -26,7 +26,7 @@ Paths below are appended to `base_url`. All authenticated dataset/benchmark call
 | `__enter__` / `__exit__` | — | Context manager: connect on enter, close on exit |
 | `make_request(method, endpoint, data?, token?)` | *custom* | Low-level request. `micro-services/v1` and `/api/v1` are rejected before the call |
 
-`connect()` sends only `loginId` and `passwd`. The server reads the client IP from the connection. **429** `LOGIN_TEMPORARILY_BLOCKED` and **403** `TOO_MANY_ACTIVE_DEVICES` are separate errors, and both clear the saved password so the same object cannot retry the lockout. A later **401** means the bearer is dead (a password change revokes every session): create a new `KappaApkClient`. **403** `AUTHENTICATED_SESSION_REQUIRED` means the route needs a signed-in user; it is not a missing dataset permission.
+`connect()` sends only `loginId` and `passwd`. The server reads the client IP from the connection and the session's device info from the request headers: every request carries `User-Agent: kf-sdk/<version> (kappa_apk; <os> <arch>)`, so Apk sessions show a device on the active-devices screen instead of an empty row (the server ignores `ipAddress` / `deviceInfo` body fields). **429** `LOGIN_TEMPORARILY_BLOCKED` and **403** `TOO_MANY_ACTIVE_DEVICES` are separate errors, and both clear the saved password so the same object cannot retry the lockout. A later **401** means the bearer is dead (a password change revokes every session): create a new `KappaApkClient`. **403** `AUTHENTICATED_SESSION_REQUIRED` means the route needs a signed-in user; it is not a missing dataset permission.
 
 Multipart upload names are reduced to one path segment before they are sent. `reqwest` 0.11 strips `Authorization` when a redirect changes host, so a presigned object-storage URL does not receive the bearer.
 
@@ -241,6 +241,18 @@ paths = client.download_model_inference_artifacts_package(
 ```
 
 Sessions retry each part against a freshly presigned URL and checkpoint their ETags under the user cache dir, so an interrupted 100 GB shard resumes where it stopped instead of starting over (`resume=False` to disable). `upload_model_artifacts` uploads one file at a time to stay inside the server's admission limit and, with `skip_existing` (default), skips artifacts already attached with the same name and size.
+
+---
+
+## Label sync (Kappa ≥ 3.0.0)
+
+| Method | HTTP |
+|---|---|
+| `preview_label_sync` / `apply_label_sync` / `label_sync_history` / `push_entity_labels` | `…/datasets/datasetEntities/{id}/{entity}/labels/…` |
+
+These stay on dataset entities. `apply_label_sync` takes `direction` `"get"` or `"send"`. An empty remote job does not clear local labels.
+
+The active-device cap defaults to **5** (`MAX_ACTIVE_DEVICES`). This SDK's User-Agent is one device: signing in again replaces that token and does not take a second slot. `close()` releases the slot. Tabular array columns use a JSON array in one CSV field (`"[1, 2, 3]"`).
 
 ---
 
