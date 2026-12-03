@@ -63,6 +63,7 @@ class Handler(BaseHTTPRequestHandler):
         if "/bulk/400?" in self.path:
             self.reply({"jobId": "correction-job", "status": "needs_correction",
                         "detail": "Choose an archive directory",
+                        "message": "Проверьте путь к файлу",
                         "availableArchiveDirectories": ["actual-input"]}, 400)
             return
         if "/bulk/429?" in self.path:
@@ -232,16 +233,22 @@ class FrameworkPatchTests(unittest.TestCase):
         self.assertIn("Configured device limit: seven", str(raised.exception))
         self.assertIn("Close a session in account settings", str(raised.exception))
         example = Path(__file__).resolve().parents[1] / "code_examples/bulk_upload.py"
-        result = subprocess.run(
-            [sys.executable, str(example), "--dataset-id", "400", "--file", str(path),
-             "--upload-type", "csv"],
-            env=dict(os.environ, KAPPA_URL=self.base, KAPPA_USER="test", KAPPA_PASSWORD="secret"),
-            text=True, capture_output=True, timeout=20,
-        )
-        self.assertEqual(result.returncode, 1, result.stderr)
-        self.assertIn("Choose an archive directory", result.stdout)
-        self.assertIn("actual-input", result.stdout)
-        self.assertNotIn("Job details:", result.stdout)
+        for encoding in ("utf-8", "cp1252"):
+            with self.subTest(encoding=encoding):
+                result = subprocess.run(
+                    [sys.executable, str(example), "--dataset-id", "400", "--file", str(path),
+                     "--upload-type", "csv"],
+                    env=dict(os.environ, KAPPA_URL=self.base, KAPPA_USER="test",
+                             KAPPA_PASSWORD="secret", PYTHONIOENCODING=encoding),
+                    encoding=encoding, capture_output=True, timeout=20,
+                )
+                self.assertEqual(result.returncode, 1, result.stderr)
+                self.assertNotIn("Traceback", result.stderr)
+                self.assertIn("Choose an archive directory", result.stdout, result.stderr)
+                self.assertIn("actual-input", result.stdout)
+                self.assertNotIn("Job details:", result.stdout)
+                response = json.loads(result.stdout.split("Start response:", 1)[1])
+                self.assertEqual(response["message"], "Проверьте путь к файлу")
 
     def test_metadata_and_persisted_errors_remain_visible(self):
         entity = self.client.get_dataset_entity(42, "entity")

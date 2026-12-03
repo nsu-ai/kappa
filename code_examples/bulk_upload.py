@@ -33,6 +33,13 @@ from kappa_apk import KappaApkClient, compatibility_info, min_backend_version, v
 
 
 def main() -> int:
+    # Redirected output on older Windows Python can use a legacy encoding.
+    # Keep every diagnostic visible, escaping unsupported characters rather
+    # than crashing while printing compatibility notes or server messages.
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(errors="backslashreplace")
+
     parser = argparse.ArgumentParser(description="Kappa APK bulk upload demo")
     parser.add_argument("--dataset-id", type=int, required=True)
     parser.add_argument(
