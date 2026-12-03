@@ -251,6 +251,21 @@ paths = client.download_model_inference_artifacts_package(
 
 ---
 
+## Вложения tabular (Framework ≥ 3.0.1)
+
+`replace_dataset_entity_file(dataset_id, entity_id, file_id, file_path)` заменяет
+входной файл через multipart PATCH (`updated_entity_file`).
+`download_dataset_entity_file(dataset_id, file_id, dest_path)` стримит файл
+на диск и возвращает путь. Для добавления и удаления используйте существующие
+`add_dataset_entity`, `upload_dataset_entity_files`, `delete_dataset_entity_files`.
+Ответы сохраняют nullable `files[].fileSizeBytes`.
+
+`bulk_upload_dataset_entities(upload_type="csv", file_path="rows.zip", ...)`
+принимает tabular ZIP с корневым `manifest.csv` и ссылками `input_file`, без
+`archive_layout`. Правила схемы, ошибки и экспорт описаны в [Datasets.md](Datasets.md).
+
+---
+
 ## Пример
 
 ```python

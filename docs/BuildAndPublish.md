@@ -77,11 +77,11 @@ CIBW_ARCHS_LINUX="x86_64 aarch64" cibuildwheel --output-dir dist
 
 | Workflow | Trigger | Action |
 |---|---|---|
-| [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) | Branch pushes, `v*` tags, pull requests, manual runs | Rust tests, Clippy, and CPython 3.9–3.14 wheel builds and import tests |
+| [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) | Branch pushes, `v*` tags, pull requests, manual runs | Rust tests, Clippy, and CPython 3.9–3.14 wheel builds, import tests, and Framework 3.0.1 HTTP contract tests |
 
 Open **Actions → CI → Run workflow** to start a build. On the run page, download the **Artifacts** for Linux x86_64, Windows AMD64, macOS Intel, and macOS Apple Silicon. Each archive contains that platform's wheels.
 
-**PyPI:** `./build_wheel.sh --upload` (or `twine upload dist/*`). Create a GitHub Release tag (e.g. `v3.0.7`) to mark the cut.
+**PyPI:** `./build_wheel.sh --upload` (or `twine upload dist/*`). Create a GitHub Release tag (e.g. `v3.0.8`) to mark the cut.
 
 ---
 

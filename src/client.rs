@@ -362,7 +362,9 @@ impl ApiClient for KappaApkClient {
                                 && let Some(ref cb) = cb2
                             {
                                 Python::with_gil(|py| {
-                                    let _ = cb.bind(py).call1((cur, total2, pct));
+                                    if let Err(error) = cb.bind(py).call1((cur, total2, pct)) {
+                                        error.write_unraisable(py, Some(cb.bind(py)));
+                                    }
                                 });
                             }
                             Ok::<_, std::io::Error>(bytes)
@@ -1764,6 +1766,18 @@ impl KappaApkClient {
         )
     }
 
+    /// Replace an input attachment without changing the entity's tabular fields.
+    /// Tabular attachments require Kappa ≥ 3.0.1. Returns the server response.
+    pub fn replace_dataset_entity_file(
+        &self,
+        dataset_id: i32,
+        entity_id: String,
+        file_id: String,
+        file_path: String,
+    ) -> PyResult<PyObject> {
+        crate::entity_files::replace(self, dataset_id, &entity_id, &file_id, &file_path)
+    }
+
     /// Soft-delete entity files by file ID list (async job on Kappa ≥ 2.11 — returns `jobId`).
     pub fn delete_dataset_entity_files(
         &self,
@@ -1774,7 +1788,9 @@ impl KappaApkClient {
 
     /// Start an async bulk entity upload (`archive` zip or `csv`).
     ///
-    /// * CSV max **2 GB**; archive `.zip` max **50 GB** (streamed from disk).
+    /// * CSV max **2 GB**; ZIP max **50 GB** (streamed from disk).
+    /// * Kappa ≥ 3.0.1: `csv` accepts a ZIP with root `manifest.csv` and
+    ///   `input_file` paths, without `archive_layout`. Requires a locked tabular schema.
     /// * `archive_layout` required for archive: ``input_output`` | ``classes``.
     /// * `on_upload_progress(bytes_sent, total_bytes, percent)` — transfer % (FE parity).
     /// * Returns start response dict with ``jobId``; poll with [`Self::get_bulk_upload_job`].
@@ -2128,22 +2144,22 @@ impl KappaApkClient {
         Datasets::retry_bulk_upload_job(self, dataset_id, &job_id, body)
     }
 
-    /// Download an entity file to `dest_path`.
+    /// Stream an entity file to `dest_path`, creating parent directories.
+    /// Failed transfers preserve an existing destination and remove partial files.
     #[pyo3(signature = (dataset_id, file_id, dest_path, as_attachment=false))]
     pub fn download_dataset_entity_file(
         &self,
+        py: Python<'_>,
         dataset_id: i32,
         file_id: String,
         dest_path: String,
         as_attachment: bool,
     ) -> PyResult<String> {
-        Datasets::download_dataset_entity_file(
-            self,
-            dataset_id,
-            &file_id,
-            &dest_path,
-            as_attachment,
-        )
+        py.allow_threads(|| {
+            Datasets::download_dataset_entity_file(
+                self, dataset_id, &file_id, &dest_path, as_attachment,
+            )
+        })
     }
 
     // --- tabular custom schema ---

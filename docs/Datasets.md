@@ -182,6 +182,94 @@ HTTP **403** raises `PermissionError` with a hint to inspect permissions. **429*
 
 ---
 
+HTTP validation failures raise Python exceptions containing the server details.
+Error envelopes keep additional `errors` and `message` fields. The bulk example
+prints the full start response (including correction guidance) and final job data.
+Progress-callback exceptions are reported through Python's `sys.unraisablehook`
+(default: traceback on stderr); the upload or polling operation continues.
+
+## Tabular input files (Kappa ≥ 3.0.1)
+
+A tabular entity can have **one optional input file**, alongside its existing
+`dsEntityInfo` fields. Fileless rows and inline JSON arrays still work. A file
+does not satisfy a required array column: make that column nullable, give it an
+appropriate default, or supply its value. Use `labeling_algo="default"` for CSV
+and NumPy input files.
+
+Create with the existing `add_dataset_entity(..., file_paths=[...])`, or attach
+with `upload_dataset_entity_files(dataset_id, entity_id, [path], file_category="input")`.
+The server enforces the one-file limit. `get_dataset_entity` and entity filters
+return lightweight `files` metadata: `fileId`, `fileName`, `fileCategory`,
+`contentType`, and `fileSizeBytes`. Historical sizes may be `None`; listing does
+not fetch file contents. These raw dictionaries retain the API's camelCase keys.
+
+```python
+entity = client.get_dataset_entity(42, entity_id)
+attachment = entity["files"][0]
+client.download_dataset_entity_file(42, attachment["fileId"], "./recording.csv")
+client.replace_dataset_entity_file(42, entity_id, attachment["fileId"], "./new.csv")
+# Refresh metadata after replacement: the active file ID can change.
+entity = client.get_dataset_entity(42, entity_id)
+start = client.delete_dataset_entity_files([entity["files"][0]["fileId"]])
+if start.get("jobId"):
+    client.wait_for_bulk_mutation_job(42, start["jobId"])
+```
+
+Replacement and removal preserve tabular fields. Downloads stream to disk; the
+destination's parent directories are created. Failed transfers remove partial files
+and preserve an existing destination.
+
+For bulk import, lock the custom schema and ZIP the **directory contents**:
+
+```text
+manifest.csv
+freight_train/243000101014700.csv
+```
+
+```csv
+recording_id,input_file
+243000101014700,freight_train/243000101014700.csv
+243000101014701,
+```
+
+The schema in this example defines `recording_id`; `input_file` is a reserved
+transport column, not a custom-schema column. Blank cells or an omitted column
+produce fileless rows. Standalone CSVs cannot refer to local files; bundle them
+in a ZIP. Paths include the full filename and extension, are case-sensitive,
+and are relative to the ZIP root. Windows backslashes are accepted. There is no
+basename matching or extension guessing. Absolute/traversal paths, encrypted
+members, and ambiguous normalized members are rejected.
+
+```python
+start = client.bulk_upload_dataset_entities(
+    dataset_id=42, file_path="./rows.zip", upload_type="csv",
+    labeling_algo="default", bulk_split="train", strict=True,
+)  # Omit archive_layout and dataset_schema; use the locked tabular schema.
+final = client.wait_for_bulk_upload_job(42, start["jobId"])
+print(final.status, final.as_dict())  # Includes saved row/field/path errors.
+```
+
+The ZIP uses the **50 GB** archive cap; standalone CSV retains its **2 GB** client
+cap and backend default of **50 MB**. The server also enforces uncompressed and
+expanded attachment limits: repeated references count once per row's copied file.
+`strict=True` rejects an invalid upload before creating entities; `False` skips
+invalid rows and reports their errors. Check the final job status and errors,
+including `completed_with_errors`, rather than treating transfer completion as
+successful import. These new semantics require Framework 3.0.1; the SDK's overall
+minimum backend remains 2.11.0.
+
+Ready tabular version packages include attachment bytes at
+`files/<entityId>/<fileId>.<extension>`, a `schema/input_files.csv` mapping with
+`entityId`, `input_file`, `fileName`, and `fileSizeBytes`, and an `inputFiles`
+entry in `schema/manifest.json`. Only attached entities appear in the mapping.
+`download_dataset_version_package` extracts these files with the existing package
+flow. Read the tabular CSVs and mapping from disk; `load_kappa_dataset` currently
+expects per-entity `_info.json` files and is not a tabular CSV reader. Missing
+attachment bytes cause a server-side version-build failure; wait for ready before
+download. Fileless export layouts remain unchanged.
+
+---
+
 ## Bulk mutations (requires Kappa ≥ 2.11.0)
 
 Self-verify, auto-verify, mark-labeled, delete/recover/delete-files enqueue an async **bulk-mutation** job (`202` + `jobId`). Poll with `BulkMutationJob` helpers. Only one active mutation per dataset (HTTP **409** if busy).

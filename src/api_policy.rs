@@ -114,32 +114,32 @@ pub fn http_error_to_pyerr(status: reqwest::StatusCode, text: String) -> PyErr {
 
     if has_error_code(&blob, "LOGIN_TEMPORARILY_BLOCKED") {
         return PyErr::new::<PyPermissionError, _>(
-            "HTTP 429 LOGIN_TEMPORARILY_BLOCKED: sign-in is temporarily blocked after repeated failures. Wait for the lockout to end, then create a new KappaApkClient.",
+            format!("HTTP 429 LOGIN_TEMPORARILY_BLOCKED: sign-in is temporarily blocked after repeated failures. Wait for the lockout to end, then create a new KappaApkClient. Server detail: {detail}"),
         );
     }
     if has_error_code(&blob, "TOO_MANY_ACTIVE_DEVICES") {
         return PyErr::new::<PyPermissionError, _>(
-            "HTTP 403 TOO_MANY_ACTIVE_DEVICES: this account already has the maximum number of active devices (5 by default on Kappa ≥ 3.0.0, MAX_ACTIVE_DEVICES). Close another session, then create a new KappaApkClient.",
+            format!("HTTP 403 TOO_MANY_ACTIVE_DEVICES: this account already has the maximum number of active devices (5 by default on Kappa ≥ 3.0.0, MAX_ACTIVE_DEVICES). Close another session, then create a new KappaApkClient. Server detail: {detail}"),
         );
     }
     if has_error_code(&blob, "AUTHENTICATED_SESSION_REQUIRED") {
         return PyErr::new::<PyPermissionError, _>(
-            "HTTP 403 AUTHENTICATED_SESSION_REQUIRED: this route needs a signed-in user. An anonymous session is not a missing dataset permission.",
+            format!("HTTP 403 AUTHENTICATED_SESSION_REQUIRED: this route needs a signed-in user. An anonymous session is not a missing dataset permission. Server detail: {detail}"),
         );
     }
     if has_error_code(&blob, "OTP_RESEND_LIMIT") {
         return PyErr::new::<PyRuntimeError, _>(
-            "HTTP 429 OTP_RESEND_LIMIT: the password-reset code was requested too many times. Wait before requesting another code.",
+            format!("HTTP 429 OTP_RESEND_LIMIT: the password-reset code was requested too many times. Wait before requesting another code. Server detail: {detail}"),
         );
     }
     if has_error_code(&blob, "PASSWORD_RESET_TEMPORARILY_BLOCKED") {
         return PyErr::new::<PyRuntimeError, _>(
-            "HTTP 429 PASSWORD_RESET_TEMPORARILY_BLOCKED: password reset is temporarily blocked after wrong codes.",
+            format!("HTTP 429 PASSWORD_RESET_TEMPORARILY_BLOCKED: password reset is temporarily blocked after wrong codes. Server detail: {detail}"),
         );
     }
     if has_error_code(&blob, "INVALID_PUBLISH_TYPE") {
         return PyErr::new::<PyValueError, _>(format!(
-            "HTTP 400 INVALID_PUBLISH_TYPE: publish_type must be {PUBLISH_TYPE_LEGEND}. Open visibility is 2 or 3."
+            "HTTP 400 INVALID_PUBLISH_TYPE: publish_type must be {PUBLISH_TYPE_LEGEND}. Open visibility is 2 or 3. Server detail: {detail}"
         ));
     }
 
@@ -157,7 +157,7 @@ pub fn http_error_to_pyerr(status: reqwest::StatusCode, text: String) -> PyErr {
     } else if status.as_u16() == 403 {
         if has_error_code(&blob, "PRIVATE_VERSION_ORG_ONLY") {
             PyErr::new::<PyPermissionError, _>(
-                "HTTP 403: This version is private to the owning organization.",
+                format!("HTTP 403: This version is private to the owning organization. Server detail: {detail}"),
             )
         } else {
             PyErr::new::<PyPermissionError, _>(format!(
@@ -184,6 +184,10 @@ pub fn http_error_to_pyerr(status: reqwest::StatusCode, text: String) -> PyErr {
 
 fn extract_http_detail(text: &str) -> String {
     if let Ok(json) = serde_json::from_str::<serde_json::Value>(text) {
+        // Error envelopes can carry row errors or guidance beside `detail`.
+        if json.as_object().is_some_and(|object| object.len() > 1) {
+            return json.to_string();
+        }
         json.get("detail")
             .map(|v| {
                 if let Some(s) = v.as_str() {
@@ -385,6 +389,15 @@ mod tests {
         assert!(!login_failure_drops_password(
             r#"{"detail":"invalid credentials"}"#
         ));
+    }
+
+    #[test]
+    fn error_envelopes_keep_all_validation_details() {
+        let body = r#"{"detail":"Invalid upload","errors":[{"row":2,"field":"input_file","reason":"Missing file"}],"message":"Upload files together in a ZIP"}"#;
+        let detail = super::extract_http_detail(body);
+        assert!(detail.contains("Invalid upload"));
+        assert!(detail.contains("Missing file"));
+        assert!(detail.contains("Upload files together in a ZIP"));
     }
 
     #[test]

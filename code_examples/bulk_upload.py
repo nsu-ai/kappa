@@ -5,6 +5,11 @@ On Kappa ≥ 3.0.0 a custom-schema column may be ``type: "array"`` with
 ``items.type`` of ``str``, ``int``, ``float``, or ``bool``. A CSV cell holds
 one JSON array, quoted as a single field, for example ``"[1, 2, 3]"``.
 
+On Kappa >= 3.0.1, ``--upload-type csv --file rows.zip`` imports a tabular
+ZIP with root-level ``manifest.csv`` and optional ``input_file`` paths. Omit
+``--archive-layout``; the dataset's custom schema must already be locked.
+An attachment does not satisfy a required array field.
+
 Requires: ``pip install kf-sdk`` (or local maturin) and a dataset you can write to.
 
 Usage::
@@ -30,7 +35,10 @@ from kappa_apk import KappaApkClient, compatibility_info, min_backend_version, v
 def main() -> int:
     parser = argparse.ArgumentParser(description="Kappa APK bulk upload demo")
     parser.add_argument("--dataset-id", type=int, required=True)
-    parser.add_argument("--file", required=True, help="Path to .zip or .csv")
+    parser.add_argument(
+        "--file", required=True,
+        help="Path to .csv or .zip (tabular manifest ZIP requires Kappa >= 3.0.1)",
+    )
     parser.add_argument("--upload-type", choices=("archive", "csv"), required=True)
     parser.add_argument(
         "--archive-layout",
@@ -60,7 +68,7 @@ def main() -> int:
         "--strict",
         action=argparse.BooleanOptionalAction,
         default=True,
-        help="Validate the archive/CSV client-side before submit (default: true)",
+        help="Server rejects invalid rows before import; --no-strict skips them",
     )
     parser.add_argument("--check-permission", action="store_true")
     args = parser.parse_args()
@@ -117,6 +125,10 @@ def main() -> int:
         print()
         job_id = start.get("jobId") or start.get("job_id")
         print("Started job:", job_id, "status:", start.get("status"))
+        print("Start response:", json.dumps(start, indent=2, ensure_ascii=False))
+        if start.get("status") == "needs_correction" or not job_id:
+            # Keep directory suggestions and validation details visible; never poll "None".
+            return 1
 
         def on_job(job) -> None:
             pct = job.percent if job.percent is not None else "…"
@@ -133,8 +145,12 @@ def main() -> int:
             on_progress=on_job,
         )
         print("Finished:", final)
+        # Includes persisted row/field/path validation errors on Kappa >= 3.0.1.
+        print("Job details:", final.as_dict())
         print("can_retry=", final.can_retry, "terminal=", final.is_terminal())
-        if final.status.lower() in ("failed", "error"):
+        if final.status.lower() in (
+            "failed", "error", "cancelled", "needs_correction", "completed_with_errors"
+        ):
             return 1
     return 0
 
