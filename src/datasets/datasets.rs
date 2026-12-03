@@ -1809,7 +1809,8 @@ tf_dataset = tf.data.Dataset.from_generator(
 
     /// `POST /datasets/datasetEntities/bulk/{dataset_id}` — start async bulk upload job.
     ///
-    /// Limits (client): CSV ≤ 2 GB; archive `.zip` ≤ 50 GB. File is streamed from disk.
+    /// Limits (client): CSV ≤ 2 GB; ZIP ≤ 50 GB. File is streamed from disk.
+    /// Kappa ≥ 3.0.1: `csv` also accepts a tabular manifest ZIP, without a layout.
     /// `archive_layout` required for `upload_type=archive` (`input_output` | `classes`).
     /// `on_upload_progress(bytes_sent, total_bytes, percent)` mirrors FE transfer progress.
     #[allow(clippy::too_many_arguments)]
@@ -1870,12 +1871,19 @@ tf_dataset = tf.data.Dataset.from_generator(
             )?;
             (BULK_ARCHIVE_MAX_BYTES, "bulk archive")
         } else {
-            if ext != "csv" {
+            if ext != "csv" && ext != "zip" {
                 return Err(PyErr::new::<pyo3::exceptions::PyValueError, _>(
-                    "upload_type 'csv' requires a .csv file",
+                    "upload_type 'csv' requires a .csv file or a tabular manifest .zip (Kappa >= 3.0.1)",
                 ));
             }
-            (BULK_CSV_MAX_BYTES, "bulk CSV")
+            // A tabular manifest ZIP still uses uploadType=csv. Its outer file
+            // is subject to the archive cap; the server validates manifest.csv,
+            // every attachment reference, and the locked tabular schema.
+            if ext == "zip" {
+                (BULK_ARCHIVE_MAX_BYTES, "tabular manifest ZIP")
+            } else {
+                (BULK_CSV_MAX_BYTES, "bulk CSV")
+            }
         };
         upload_limits::validate_upload_file(path, max_bytes, kind)?;
 
@@ -1999,7 +2007,9 @@ tf_dataset = tf.data.Dataset.from_generator(
             if let Some(ref cb) = on_progress {
                 Python::with_gil(|py| {
                     let bound = job.bind(py);
-                    let _ = cb.bind(py).call1((bound.clone(),));
+                    if let Err(error) = cb.bind(py).call1((bound.clone(),)) {
+                        error.write_unraisable(py, Some(cb.bind(py)));
+                    }
                 });
             }
             let stop = Python::with_gil(|py| {
@@ -2320,7 +2330,9 @@ tf_dataset = tf.data.Dataset.from_generator(
             if let Some(ref cb) = on_progress {
                 Python::with_gil(|py| {
                     let bound = job.bind(py);
-                    let _ = cb.bind(py).call1((bound.clone(),));
+                    if let Err(error) = cb.bind(py).call1((bound.clone(),)) {
+                        error.write_unraisable(py, Some(cb.bind(py)));
+                    }
                 });
             }
             let stop = Python::with_gil(|py| {
@@ -2384,7 +2396,9 @@ tf_dataset = tf.data.Dataset.from_generator(
             if let Some(ref cb) = on_progress {
                 Python::with_gil(|py| {
                     let bound = job.bind(py);
-                    let _ = cb.bind(py).call1((bound.clone(),));
+                    if let Err(error) = cb.bind(py).call1((bound.clone(),)) {
+                        error.write_unraisable(py, Some(cb.bind(py)));
+                    }
                 });
             }
             let stop = Python::with_gil(|py| {
@@ -2581,32 +2595,7 @@ tf_dataset = tf.data.Dataset.from_generator(
         dest_path: &str,
         as_attachment: bool,
     ) -> PyResult<String> {
-        let token = client.require_token()?;
-        let mut endpoint = format!(
-            "/data-micro-services/v2/datasets/datasetEntities/files/{}/{}",
-            dataset_id, file_id
-        );
-        if as_attachment {
-            endpoint.push_str("?download=true");
-        }
-        let bytes = client.download_bytes(endpoint, Some(token))?;
-        if let Some(parent) = Path::new(dest_path).parent()
-            && !parent.as_os_str().is_empty()
-        {
-            fs::create_dir_all(parent).map_err(|e| {
-                PyErr::new::<pyo3::exceptions::PyIOError, _>(format!(
-                    "Failed to create parent dir for {}: {}",
-                    dest_path, e
-                ))
-            })?;
-        }
-        fs::write(dest_path, bytes).map_err(|e| {
-            PyErr::new::<pyo3::exceptions::PyIOError, _>(format!(
-                "Failed to write {}: {}",
-                dest_path, e
-            ))
-        })?;
-        Ok(dest_path.to_string())
+        crate::entity_files::download(client, dataset_id, file_id, dest_path, as_attachment)
     }
 
     // -----------------------------------------------------------------------

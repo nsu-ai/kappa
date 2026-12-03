@@ -77,11 +77,11 @@ CIBW_ARCHS_LINUX="x86_64 aarch64" cibuildwheel --output-dir dist
 
 | Workflow | Триггер | Действие |
 |---|---|---|
-| [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml) | Push в ветку, тег `v*`, pull request, ручной запуск | Тесты Rust, Clippy, сборка wheels и проверка импорта на CPython 3.9–3.14 |
+| [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml) | Push в ветку, тег `v*`, pull request, ручной запуск | Тесты Rust, Clippy, сборка wheels и проверка импорта на CPython 3.9–3.14; HTTP-тесты контракта Framework 3.0.1 |
 
 Для ручного запуска откройте **Actions → CI → Run workflow**. На странице запуска скачайте **Artifacts** для Linux x86_64, Windows AMD64, macOS Intel и macOS Apple Silicon. Каждый архив содержит wheels для одной платформы.
 
-**PyPI:** `./build_wheel.sh --upload` (или `twine upload dist/*`). Поставьте тег GitHub Release (например, `v3.0.7`).
+**PyPI:** `./build_wheel.sh --upload` (или `twine upload dist/*`). Поставьте тег GitHub Release (например, `v3.0.8`).
 
 ---
 

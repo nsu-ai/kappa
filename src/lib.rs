@@ -5,6 +5,7 @@ use pyo3::prelude::*;
 
 // Core modules
 mod api_policy;
+mod entity_files;
 mod label_sync;
 mod client;
 mod traits;

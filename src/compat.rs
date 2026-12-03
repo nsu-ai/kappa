@@ -14,6 +14,7 @@ pub const MIN_BACKEND_VERSION: &str = "2.11.0";
 
 /// Notes shown to users about why 2.11.0+ is required.
 pub const COMPAT_NOTES: &[&str] = &[
+    "Kappa >= 3.0.1: tabular entities support one optional input file; upload_type=csv accepts .csv or a ZIP with root manifest.csv and input_file references, with no archive_layout. ZIP cap is 50 GB; locked schema required. Entity file metadata includes nullable fileSizeBytes; version exports include schema/input_files.csv and files/<entityId>/<fileId>.<extension>",
     "Bulk mutations (self-verify, auto-verify, mark-labeled, delete/recover/files): async 202 + job poll",
     "Mark-labeled dual envelope: poll only if start JSON has jobId (2.11–2.12 any size; 2.13 multi/allEligible). Kappa ≥ 2.13 single-ID may return 200 (no jobId) or 422 completeness",
     "Bulk job: status=failed or failedCount>0 is 2.13 completeness failure; succeeded with 0 processed remains valid on 2.11–2.12",

@@ -1270,6 +1270,16 @@ class KappaApkClient:
         """Upload files onto an existing entity (``file_category``: input|output; max 2 GB)."""
         ...
 
+    def replace_dataset_entity_file(
+        self,
+        dataset_id: int,
+        entity_id: str,
+        file_id: str,
+        file_path: str,
+    ) -> Any:
+        """Replace an input file, preserving tabular fields (tabular: Kappa >= 3.0.1)."""
+        ...
+
     def delete_dataset_entity_files(
         self,
         entity_file_ids: list[str],
@@ -1295,7 +1305,9 @@ class KappaApkClient:
         """Start async bulk upload.
 
         * ``upload_type``: ``archive`` | ``csv``
-        * CSV max 2 GB; archive ``.zip`` max 50 GB (streamed)
+        * CSV max 2 GB; ZIP max 50 GB (streamed)
+        * Kappa >= 3.0.1: ``upload_type="csv"`` also accepts a ZIP with
+          root ``manifest.csv`` and optional ``input_file`` references; no archive layout
         * ``archive_layout`` required for archive: ``input_output`` | ``classes``
         * ``on_upload_progress(sent, total, percent)`` — HTTP transfer progress
         """
@@ -1382,7 +1394,11 @@ class KappaApkClient:
         dest_path: str,
         as_attachment: bool = False,
     ) -> str:
-        """Download an entity file to *dest_path*; returns the path written."""
+        """Stream an entity file to *dest_path*, creating parent directories.
+
+        Failed transfers preserve an existing destination and remove partial files.
+        Returns the destination path.
+        """
         ...
 
     def get_dataset_custom_schema(

@@ -122,6 +122,77 @@ client.delete_dataset_entities(["uuid-1", "uuid-2"], remark="Дубликаты 
 
 ---
 
+HTTP-ошибки передаются как Python-исключения с деталями сервера, включая
+дополнительные поля `errors` и `message`. Bulk-пример печатает полный стартовый
+ответ (включая подсказки исправления) и итоговые данные job. Ошибки progress-callback
+передаются в `sys.unraisablehook` (по умолчанию traceback в stderr); загрузка
+или опрос продолжаются.
+
+## Входные файлы tabular (Kappa ≥ 3.0.1)
+
+Tabular-сущность может содержать **один необязательный входной файл** вместе с
+`dsEntityInfo`. Строки без файлов и JSON-массивы по-прежнему поддерживаются.
+Вложение не заменяет обязательный массив: задайте значение, nullable или default
+в схеме. Для CSV и NumPy используйте `labeling_algo="default"`.
+
+Создание: `add_dataset_entity(..., file_paths=[path])`. Добавление:
+`upload_dataset_entity_files(dataset_id, entity_id, [path], file_category="input")`.
+Сервер проверяет ограничение одного файла. `get_dataset_entity` и фильтры
+возвращают метаданные `files`: `fileId`, `fileName`, `fileCategory`, `contentType`,
+`fileSizeBytes`. Размер старых файлов может быть `None`. Содержимое загружается
+только по запросу; ключи словарей остаются camelCase.
+
+```python
+entity = client.get_dataset_entity(42, entity_id)
+attachment = entity["files"][0]
+client.download_dataset_entity_file(42, attachment["fileId"], "./recording.csv")
+client.replace_dataset_entity_file(42, entity_id, attachment["fileId"], "./new.csv")
+entity = client.get_dataset_entity(42, entity_id)  # ID после замены может измениться
+start = client.delete_dataset_entity_files([entity["files"][0]["fileId"]])
+if start.get("jobId"):
+    client.wait_for_bulk_mutation_job(42, start["jobId"])
+```
+
+Замена и удаление сохраняют tabular-поля. Скачивание стримится на диск;
+родительские каталоги создаются автоматически. Ошибка удаляет частичный файл и
+сохраняет существующий файл назначения.
+
+Для массовой загрузки заблокируйте custom schema. ZIP должен содержать
+`manifest.csv` **в корне** и файлы, например `freight_train/recording.csv`.
+В CSV добавьте зарезервированный столбец `input_file` с полным относительным
+путём и расширением. Он не является столбцом custom schema. Пустая ячейка или
+отсутствие столбца означает строку без файла. Отдельный CSV не может ссылаться на
+локальные файлы. Пути регистрозависимы; обратные слеши Windows поддерживаются.
+Нет поиска по basename или угадывания расширений. Абсолютные пути, traversal,
+зашифрованные и неоднозначные элементы запрещены.
+
+```python
+start = client.bulk_upload_dataset_entities(
+    dataset_id=42, file_path="./rows.zip", upload_type="csv",
+    labeling_algo="default", bulk_split="train", strict=True,
+)  # Без archive_layout и dataset_schema: используется locked tabular schema.
+final = client.wait_for_bulk_upload_job(42, start["jobId"])
+print(final.status, final.as_dict())
+```
+
+Лимит ZIP — **50 GB**; отдельного CSV — **2 GB** на клиенте и **50 MB** по
+умолчанию на сервере. Сервер также ограничивает распакованные и копируемые байты;
+повторная ссылка учитывается для каждой строки. `strict=True` отклоняет
+некорректную загрузку до создания сущностей, `False` пропускает плохие строки и
+сохраняет ошибки с номером строки, полем и путём. Проверяйте итоговый статус,
+включая `completed_with_errors`, и ошибки через `as_dict()`.
+
+Архивы версий включают `files/<entityId>/<fileId>.<extension>`, соответствия
+`schema/input_files.csv` (`entityId`, `input_file`, `fileName`, `fileSizeBytes`) и
+`inputFiles` в `schema/manifest.json`. В mapping входят только строки с файлами.
+`download_dataset_version_package` извлекает эти файлы; читайте CSV и mapping
+с диска. `load_kappa_dataset` ожидает `_info.json` и не читает tabular CSV.
+Отсутствие байтов вложения вызывает ошибку сборки версии; дождитесь ready.
+Формат экспорта без файлов не изменён. Эти возможности требуют Framework 3.0.1,
+общая минимальная версия бэкенда SDK остаётся 2.11.0.
+
+---
+
 ## Массовые мутации (Kappa ≥ 2.11.0)
 
 Self-verify, auto-verify, mark-labeled, delete/recover/delete-files ставят асинхронный job (`202` + `jobId`). Опрос через `BulkMutationJob`. Одновременно — один активный mutation на датасет (**409**).

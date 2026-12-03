@@ -256,6 +256,22 @@ The active-device cap defaults to **5** (`MAX_ACTIVE_DEVICES`). This SDK's User-
 
 ---
 
+## Tabular attachments (Framework ≥ 3.0.1)
+
+`replace_dataset_entity_file(dataset_id, entity_id, file_id, file_path)` replaces
+an input file using multipart PATCH (`updated_entity_file`).
+`download_dataset_entity_file(dataset_id, file_id, dest_path)` streams the
+file on demand and returns its destination path (parent directories are created). Use existing entity create,
+`upload_dataset_entity_files`, and `delete_dataset_entity_files` for attach/remove.
+Entity responses preserve nullable `files[].fileSizeBytes`.
+
+`bulk_upload_dataset_entities(upload_type="csv", file_path="rows.zip", ...)`
+accepts a tabular ZIP with root `manifest.csv` and `input_file` references, without
+`archive_layout`. See [tabular input files](Datasets.md#tabular-input-files-kappa--301)
+for schema rules, errors, and version export layout.
+
+---
+
 ## Example
 
 ```python
